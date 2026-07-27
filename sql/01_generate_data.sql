@@ -25,7 +25,7 @@ WITH s AS (
            CASE (i % 5) WHEN 0 THEN 'EUR' WHEN 1 THEN 'GBP' ELSE 'USD' END AS currency,
            -- amounts between ~10.00 and ~50,000.00, deterministic
            round(((i * 2654435761) % 5000000) / 100.0 + 10, 2)::DECIMAL(18,2) AS amount,
-           DATE '2026-01-01' + CAST((i % 31) AS INTEGER)  AS post_date
+           DATE '2025-08-01' + CAST((i % 184) AS INTEGER)  AS post_date
     FROM generate_series(1, getvariable('n_txn')) AS g(i)
 )
 SELECT *,
