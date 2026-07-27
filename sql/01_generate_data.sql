@@ -21,10 +21,10 @@ CREATE OR REPLACE TEMP TABLE truth_txn AS
 WITH s AS (
     SELECT i AS truth_txn_id,
            i % 100                             AS bucket,
-           'CC' || lpad(((i * 7) % 500)::VARCHAR, 4, '0') AS cost_center,
+           'CC' || lpad(((i * 7) % 4000)::VARCHAR, 4, '0') AS cost_center,
            CASE (i % 5) WHEN 0 THEN 'EUR' WHEN 1 THEN 'GBP' ELSE 'USD' END AS currency,
            -- amounts between ~10.00 and ~50,000.00, deterministic
-           round(((i * 2654435761) % 5000000) / 100.0 + 10, 2)::DECIMAL(18,2) AS amount,
+           round(10 + ((i * 2654435761) % 7000000) / 100.0, 2)::DECIMAL(18,2) AS amount,
            DATE '2025-08-01' + CAST((i % 184) AS INTEGER)  AS post_date
     FROM generate_series(1, getvariable('n_txn')) AS g(i)
 )

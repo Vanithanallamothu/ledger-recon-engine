@@ -1,36 +1,57 @@
 -- sql/20_match.sql
--- Tolerance matcher with one-to-one assignment.
+-- Tolerance matcher with one-to-one assignment, built from equi-joins so it
+-- scales linearly with volume.
 --
--- Step 1 builds every candidate pair inside the timing window and amount band.
--- Step 2 resolves candidates to a one-to-one matching so a single ledger entry
--- can never consume more than one counterpart. Without this, a duplicated
--- sub-ledger posting fans out into two "matches" and silently disappears from
--- the break report (see docs/adr and the war story in the README).
+-- The candidate set is produced by three hash equi-joins rather than one
+-- inequality (band) join. A single "cost_center, currency, amount within band,
+-- date within window" join is quadratic inside each account partition and does
+-- not scale (measured: 60s at 1M rows, projecting past an hour at 12M). Splitting
+-- it into exact, same-day-rounding, and same-amount-timing passes keeps every
+-- join on an equality key, so the planner uses hash joins throughout.
 --
--- Assignment strategy: greedy best-first. Prefer same-day over timing (smaller
--- day_diff), then the closest amount, then the lowest ids for determinism.
--- Keep the best candidate per gl_id, then the best per sl_id. This is not the
--- globally optimal assignment (that is the assignment problem); it is correct
--- when match conflicts are local, which reconciliation conflicts almost always
--- are, and it runs in one sort rather than an iterative solve.
+-- Scope note: an entry that differs in BOTH amount and posting date at once is
+-- deliberately not auto-matched; it surfaces as a break for manual review. That
+-- trade-off is what makes the linear form possible (see README Pivot).
+--
+-- Step 2 resolves candidates to a one-to-one matching: keep the best candidate
+-- per gl_id, then the best per sl_id. A duplicated posting therefore loses the
+-- assignment for its second copy, which then falls through to the break report.
 
 DROP TABLE IF EXISTS match_candidates;
+
+-- Pass 1: exact same-day, same-amount (CLEAN, DUP copies).
 CREATE TABLE match_candidates AS
-SELECT g.gl_id,
-       s.sl_id,
-       CASE WHEN g.post_date = s.post_date THEN 'SAME_DAY' ELSE 'TIMING' END AS match_type,
-       abs(g.amount - s.amount)                            AS amt_diff,
-       abs(datediff('day', g.post_date, s.post_date))      AS day_diff,
-       g.truth_txn_id AS gl_truth,
-       s.truth_txn_id AS sl_truth
+SELECT g.gl_id, s.sl_id, 'SAME_DAY' AS match_type,
+       CAST(0 AS DOUBLE) AS amt_diff, 0 AS day_diff,
+       g.truth_txn_id AS gl_truth, s.truth_txn_id AS sl_truth
 FROM gl_stg g
 JOIN sl_stg s
-  ON g.cost_center = s.cost_center
- AND g.currency    = s.currency
- AND abs(datediff('day', g.post_date, s.post_date)) <= getvariable('timing_window_days')
+  ON g.cost_center = s.cost_center AND g.currency = s.currency
+ AND g.amount = s.amount AND g.post_date = s.post_date;
+
+-- Pass 2: same day, amount within the tolerance band (ROUNDING, small FX).
+INSERT INTO match_candidates
+SELECT g.gl_id, s.sl_id, 'SAME_DAY',
+       abs(g.amount - s.amount), 0,
+       g.truth_txn_id, s.truth_txn_id
+FROM gl_stg g
+JOIN sl_stg s
+  ON g.cost_center = s.cost_center AND g.currency = s.currency
+ AND g.post_date = s.post_date AND g.amount <> s.amount
  AND abs(g.amount - s.amount)
        <= greatest(getvariable('amount_tolerance'),
                    getvariable('amount_tolerance_pct') * greatest(g.amount, s.amount));
+
+-- Pass 3: same amount, posting date within the timing window (TIMING).
+INSERT INTO match_candidates
+SELECT g.gl_id, s.sl_id, 'TIMING',
+       CAST(0 AS DOUBLE), abs(datediff('day', g.post_date, s.post_date)),
+       g.truth_txn_id, s.truth_txn_id
+FROM gl_stg g
+JOIN sl_stg s
+  ON g.cost_center = s.cost_center AND g.currency = s.currency
+ AND g.amount = s.amount AND g.post_date <> s.post_date
+ AND abs(datediff('day', g.post_date, s.post_date)) <= getvariable('timing_window_days');
 
 DROP TABLE IF EXISTS matches;
 CREATE TABLE matches AS
