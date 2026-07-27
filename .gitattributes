@@ -1,0 +1,6 @@
+# Keep the language bar honest: this is a SQL project, not a shell project.
+*.sql   linguist-detectable=true
+*.sql   linguist-language=SQL
+*.md    linguist-documentation=true
+# Captured benchmark output is generated, not authored: exclude from stats.
+benchmark/results/**   linguist-generated=true
