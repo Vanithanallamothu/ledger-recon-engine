@@ -3,7 +3,7 @@
 **Tolerance-aware reconciliation engine that matches a general ledger against a sub-ledger and classifies every break, reconciling 12 million entries per side in about 170 seconds on a laptop with no cluster.**
 
 ![ci](https://github.com/Vanithanallamothu/ledger-recon-engine/actions/workflows/ci.yml/badge.svg)
-![assertions](https://img.shields.io/badge/assertions-9%2F9%20passing-brightgreen)
+![assertions](https://img.shields.io/badge/assertions-15%2F15%20passing-brightgreen)
 ![match accuracy](https://img.shields.io/badge/break%20classification-100%25%20vs%20ground%20truth%20(10k)-blue)
 ![engine](https://img.shields.io/badge/engine-DuckDB-yellow)
 ![license](https://img.shields.io/badge/license-MIT-green)
@@ -118,7 +118,7 @@ An entry that differs in BOTH amount and posting date at the same time is delibe
 
 - **Duplicate posting on one side.** Detected by the one-to-one resolve; the extra copy is classified `DUPLICATE_SL` rather than absorbed into the match rate. This is the exact bug that the war story below is about.
 - **A cell too dense to pair unambiguously.** When an account-and-day cell holds more than one unmatched item on each side, the classifier does not guess; it reports the items as one-sided missing rather than assert a false amount mismatch. Recovery is to narrow the tolerance or enrich the key with a document reference.
-- **Empty or single-sided input.** Every ledger row still lands in exactly one bucket; a side with no counterpart becomes entirely `MISSING_IN_GL` or `MISSING_IN_SUBLEDGER`, which the conservation assertions verify.
+- **Empty or single-sided input.** Every ledger row still lands in exactly one bucket; a side with no counterpart becomes entirely `MISSING_IN_GL` or `MISSING_IN_SUBLEDGER`, which the edge-case tests in `tests/edge_cases.sql` verify directly.
 - **Volume beyond one machine.** DuckDB is single-node. Past the point where a run no longer fits comfortably in memory, the operationalization path is to partition by period and reconcile in batches, or move to the Parquet-on-object-store route noted in ADR-0001.
 
 ## Hardest problem solved

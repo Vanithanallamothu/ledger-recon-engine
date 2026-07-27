@@ -20,4 +20,17 @@ if [ "${FAILURES:-1}" -ne 0 ]; then
     echo "TEST SUITE FAILED: ${FAILURES} assertion(s) did not pass"
     exit 1
 fi
+
+# Edge-case suite: degenerate inputs (single-sided rows, duplicates).
+EDB="edge.duckdb"
+rm -f "$EDB" "$EDB.wal"
+EOUT="$(cat tests/edge_cases.sql | duckdb "$EDB" 2>/dev/null)"
+echo "$EOUT"
+EFAIL="$(echo "$EOUT" | grep -A3 'failures' | grep -Eo '[0-9]+' | tail -1)"
+rm -f "$EDB" "$EDB.wal"
+
+if [ "${EFAIL:-1}" -ne 0 ]; then
+    echo "TEST SUITE FAILED: ${EFAIL} edge-case assertion(s) did not pass"
+    exit 1
+fi
 echo "TEST SUITE PASSED: all assertions green"
