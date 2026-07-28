@@ -14,7 +14,7 @@
 - **Breaks get lumped into one "unreconciled" pile.** Every unmatched item is classified as duplicate, amount mismatch, or one-sided missing, and aged into 0-30 / 31-60 / 61-90 / 90+ day buckets, so the 90+ pile becomes a specific work list.
 - **Recon scripts fall over on volume.** The engine reconciles 12M entries per side in about 170 seconds in a single process, verified in the included benchmark.
 
-## Executive summary
+## Summary
 
 Month-end reconciliation between a general ledger and a sub-ledger is slow because the two systems rarely share a clean key. The same economic event shows up with a different document reference, a posting date a day or two apart, and a sub-cent rounding or FX difference. Analysts spend the close hunting for those near-matches by hand, and genuine breaks hide inside the noise. In the 10,000 transaction demo included here, 700 of 10,100 items are true breaks worth about 14.0 million in unreconciled value, and 352 of them are already more than 90 days old.
 
